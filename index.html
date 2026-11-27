@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tanda tangan bukti jishie</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0b1220;color:#e8eefc;margin:0;padding:20px;font-size:18px;line-height:1.5}
+  h1{font-size:22px;margin:0 0 8px}
+  button{display:block;width:100%;padding:16px;margin:12px 0;font-size:20px;border:0;border-radius:12px;background:#3b82f6;color:#fff}
+  button:disabled{background:#555;color:#bbb}
+  .box{background:#111c33;border:1px solid #2b3f66;border-radius:12px;padding:14px;word-break:break-all;font-size:16px;white-space:pre-wrap}
+  .warn{color:#fbbf24}
+  .ok{color:#4ade80}
+  .small{font-size:15px;color:#9fb0d0}
+  textarea{width:100%;min-height:110px;font-size:15px;border-radius:12px;padding:12px;box-sizing:border-box;background:#111c33;color:#e8eefc;border:1px solid #2b3f66}
+</style>
+</head>
+<body>
+<h1>Tanda tangan bukti jishie (P1)</h1>
+<p class="small">Halaman ini hanya minta aplikasi wallet menandatangani satu teks bukti. Bukan pembayaran, bukan transaksi, tidak memindahkan dana.</p>
+<div id="noprovider" style="display:none">
+  <p class="warn">Wallet tidak terdeteksi.</p>
+  <p>Buka halaman ini di <b>browser dalam aplikasi wallet</b> (Zerion atau Binance): salin alamat halaman ini, tempel di address bar browser aplikasi wallet.</p>
+</div>
+<p id="checking" class="small">Memeriksa wallet…</p>
+<button id="connectBtn">1. Hubungkan wallet</button>
+<p id="addrLine" class="small">Wallet belum terhubung.</p>
+<p id="addrWarn" class="warn" style="display:none">Wallet yang terhubung bukan wallet #1 (test wallet 0x4a76…91b6120). Tanda tangan tetap bisa lanjut dengan wallet ini — pesan bukti akan memakai alamat wallet yang terhubung.</p>
+<button id="signBtn" disabled>2. Tanda tangani bukti</button>
+<p class="small">Teks yang akan ditandatangani (waktu dibuat segar saat kamu ketuk tombol):</p>
+<div class="box" id="msgBox">—</div>
+<p class="small">Hasil (waktu + signature — salin semuanya, tempel di chat):</p>
+<textarea id="sigBox" readonly placeholder="—"></textarea>
+<button id="copyBtn" disabled>3. Salin &amp; kirim ke chat</button>
+<p id="status" class="small"></p>
+<script>
+var WALLET1 = '0x4a764d29cbe05d4a6e1b62873075ac46291b6120';
+var account = null;
+var provider = null;
+function $(id){ return document.getElementById(id); }
+function buildMessage(addr, issued_at){
+  return 'jishie.com: prove wallet control\nwallet: ' + addr + '\nchain: eip155:8453\npurpose: account-read\nissued_at: ' + issued_at;
+}
+function checkProvider(){
+  if (typeof window.ethereum !== 'undefined' && window.ethereum) {
+    provider = window.ethereum;
+    $('noprovider').style.display = 'none';
+    $('checking').textContent = 'Wallet terdeteksi.';
+    return true;
+  }
+  return false;
+}
+var tries = 0;
+var poll = setInterval(function(){
+  tries++;
+  if (checkProvider() || tries >= 60) {
+    clearInterval(poll);
+    if (!provider) {
+      $('checking').textContent = '';
+      $('noprovider').style.display = 'block';
+    }
+  }
+}, 250);
+if (window.addEventListener) {
+  window.addEventListener('ethereum#initialized', function(){ checkProvider(); }, false);
+}
+checkProvider();
+$('connectBtn').onclick = function(){
+  if (!checkProvider()) {
+    $('noprovider').style.display = 'block';
+    $('status').textContent = 'Wallet belum terdeteksi. Buka halaman ini di browser dalam aplikasi wallet, lalu ketuk tombol ini lagi.';
+    return;
+  }
+  provider.request({method:'eth_requestAccounts'}).then(function(accts){
+    account = accts[0];
+    $('addrLine').textContent = 'Wallet terhubung: ' + account;
+    if(account.toLowerCase() !== WALLET1.toLowerCase()){
+      $('addrWarn').style.display='block';
+    } else {
+      $('addrWarn').style.display='none';
+      $('addrLine').textContent += ' ✓ (wallet #1)';
+    }
+    $('signBtn').disabled = false;
+    $('status').textContent = '';
+  }).catch(function(e){ $('status').textContent = 'Gagal menghubungkan wallet: ' + (e && e.message ? e.message : e); });
+};
+$('signBtn').onclick = function(){
+  if(!account) return;
+  if (!checkProvider()) { $('status').textContent = 'Wallet tidak terdeteksi lagi. Hubungkan ulang.'; return; }
+  var issued_at = new Date().toISOString();
+  var msg = buildMessage(account, issued_at);
+  $('msgBox').textContent = msg;
+  $('status').textContent = 'Menunggu konfirmasi di aplikasi wallet…';
+  provider.request({method:'personal_sign', params:[msg, account]}).then(function(sig){
+    $('sigBox').value = issued_at + '\n' + sig;
+    $('copyBtn').disabled = false;
+    $('status').textContent = 'Berhasil. Ketuk tombol Salin, lalu tempel di chat.';
+  }).catch(function(e){ $('status').textContent = 'Dibatalkan / gagal: ' + (e && e.message ? e.message : e); });
+};
+$('copyBtn').onclick = function(){
+  var v = $('sigBox').value;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(v).then(function(){ $('status').textContent = 'Disalin. Tempel di chat.'; })
+    .catch(function(){ $('sigBox').select(); $('status').textContent = 'Salin manual: tekan lama di kotak, pilih Salin.'; });
+  } else { $('sigBox').select(); $('status').textContent = 'Salin manual: tekan lama di kotak, pilih Salin.'; }
+};
+</script>
+</body>
+</html>
