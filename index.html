@@ -24,6 +24,7 @@
   <p>Buka halaman ini di <b>browser dalam aplikasi wallet</b> (Zerion atau Binance): salin alamat halaman ini, tempel di address bar browser aplikasi wallet.</p>
 </div>
 <p id="checking" class="small">Memeriksa wallet…</p>
+<p id="diagLine" class="small"></p>
 <button id="connectBtn">1. Hubungkan wallet</button>
 <p id="addrLine" class="small">Wallet belum terhubung.</p>
 <p id="addrWarn" class="warn" style="display:none">Wallet yang terhubung bukan wallet #1 (test wallet 0x4a76…91b6120). Tanda tangan tetap bisa lanjut dengan wallet ini — pesan bukti akan memakai alamat wallet yang terhubung.</p>
@@ -42,7 +43,13 @@ function $(id){ return document.getElementById(id); }
 function buildMessage(addr, issued_at){
   return 'jishie.com: prove wallet control\nwallet: ' + addr + '\nchain: eip155:8453\npurpose: account-read\nissued_at: ' + issued_at;
 }
+function diag(){
+  var e = (typeof window.ethereum !== 'undefined' && window.ethereum) ? 'ada' : 'tidak';
+  var x = (typeof window.x402 !== 'undefined' && window.x402) ? 'ada' : 'tidak';
+  $('diagLine').textContent = 'Yang terdeteksi: ethereum ' + e + ' · x402 ' + x;
+}
 function checkProvider(){
+  diag();
   if (typeof window.ethereum !== 'undefined' && window.ethereum) {
     provider = window.ethereum;
     $('noprovider').style.display = 'none';
@@ -66,12 +73,7 @@ if (window.addEventListener) {
   window.addEventListener('ethereum#initialized', function(){ checkProvider(); }, false);
 }
 checkProvider();
-$('connectBtn').onclick = function(){
-  if (!checkProvider()) {
-    $('noprovider').style.display = 'block';
-    $('status').textContent = 'Wallet belum terdeteksi. Buka halaman ini di browser dalam aplikasi wallet, lalu ketuk tombol ini lagi.';
-    return;
-  }
+function doEthConnect(){
   provider.request({method:'eth_requestAccounts'}).then(function(accts){
     account = accts[0];
     $('addrLine').textContent = 'Wallet terhubung: ' + account;
@@ -84,6 +86,24 @@ $('connectBtn').onclick = function(){
     $('signBtn').disabled = false;
     $('status').textContent = '';
   }).catch(function(e){ $('status').textContent = 'Gagal menghubungkan wallet: ' + (e && e.message ? e.message : e); });
+}
+$('connectBtn').onclick = function(){
+  if (checkProvider()) { doEthConnect(); return; }
+  if (typeof window.x402 !== 'undefined' && window.x402 && window.x402.connect) {
+    $('status').textContent = 'Menghubungkan lewat Zerion…';
+    var p;
+    try { p = window.x402.connect('eip155:8453'); }
+    catch (e) { $('status').textContent = 'Gagal menghubungkan lewat Zerion: ' + (e && e.message ? e.message : e); return; }
+    Promise.resolve(p).then(function(){
+      setTimeout(function(){
+        if (checkProvider()) { doEthConnect(); }
+        else { $('status').textContent = 'Zerion terhubung, tapi wallet tetap tidak terdeteksi. Ketuk tombol ini lagi.'; $('noprovider').style.display='block'; }
+      }, 1000);
+    }).catch(function(e){ $('status').textContent = 'Gagal menghubungkan lewat Zerion: ' + (e && e.message ? e.message : e); });
+    return;
+  }
+  $('noprovider').style.display = 'block';
+  $('status').textContent = 'Wallet belum terdeteksi. Buka halaman ini di browser dalam aplikasi wallet, lalu ketuk tombol ini lagi.';
 };
 $('signBtn').onclick = function(){
   if(!account) return;
